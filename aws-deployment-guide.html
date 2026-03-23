@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>AWS Dynamic Website Deployment Guide</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #f7f8fa;
+    --surface: #ffffff;
+    --border: #e2e5eb;
+    --border2: #c8cdd8;
+    --text: #1a1d23;
+    --muted: #6b7280;
+    --accent: #2563eb;
+    --accent-bg: #eff6ff;
+    --green: #16a34a;
+    --green-bg: #f0fdf4;
+    --green-border: #bbf7d0;
+    --amber: #d97706;
+    --amber-bg: #fffbeb;
+    --amber-border: #fde68a;
+    --red: #dc2626;
+    --red-bg: #fef2f2;
+    --red-border: #fecaca;
+    --purple: #7c3aed;
+    --purple-bg: #f5f3ff;
+    --purple-border: #ddd6fe;
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* ── TOP PROGRESS BAR ── */
+  #top-progress {
+    position: fixed; top: 0; left: 0; right: 0;
+    height: 3px; background: var(--border); z-index: 100;
+  }
+  #top-fill {
+    height: 100%; background: var(--accent);
+    transition: width 0.4s ease;
+    width: 0%;
+  }
+
+  /* ── LAYOUT ── */
+  .shell {
+    display: flex;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 16px;
+    gap: 24px;
+    min-height: 100vh;
+  }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    width: 240px;
+    flex-shrink: 0;
+    padding: 56px 0 40px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+
+  .sidebar-title {
+    font-size: 11px; font-weight: 600;
+    letter-spacing: .1em; text-transform: uppercase;
+    color: var(--muted); padding: 0 8px 12px;
+    border-bottom: 1px solid var(--border); margin-bottom: 12px;
+  }
+
+  .nav-item {
+    display: flex; align-items: center; gap: 8px;
+    padding: 7px 10px; border-radius: var(--radius-sm);
+    cursor: pointer; font-size: 13px; color: var(--muted);
+    transition: all .15s; border: none; background: none;
+    width: 100%; text-align: left;
+    margin-bottom: 2px;
+  }
+
+  .nav-item:hover { background: var(--border); color: var(--text); }
+  .nav-item.active { background: var(--accent-bg); color: var(--accent); font-weight: 500; }
+  .nav-item.done { color: var(--green); }
+  .nav-item.done .nav-dot { background: var(--green); }
+
+  .nav-dot {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--border2); flex-shrink: 0; transition: background .2s;
+  }
+  .nav-item.active .nav-dot { background: var(--accent); }
+
+  .nav-emoji { font-size: 14px; width: 18px; text-align: center; flex-shrink: 0; }
+
+  /* progress count */
+  .prog-label {
+    font-size: 11px; color: var(--muted);
+    padding: 12px 10px 8px; margin-top: 4px;
+  }
+  .prog-bar-wrap {
+    margin: 0 10px 16px;
+    height: 4px; background: var(--border);
+    border-radius: 2px; overflow: hidden;
+  }
+  .prog-bar-fill {
+    height: 100%; background: var(--green);
+    border-radius: 2px; transition: width .4s ease;
+  }
+
+  /* ── MAIN CONTENT ── */
+  .main { flex: 1; padding: 56px 0 80px; min-width: 0; }
+
+  /* Page header */
+  .page-header {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 28px 32px; margin-bottom: 28px;
+  }
+  .page-title { font-size: 22px; font-weight: 600; margin-bottom: 6px; }
+  .page-sub { font-size: 14px; color: var(--muted); line-height: 1.6; }
+
+  .arch-pills { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .arch-pill {
+    display: flex; align-items: center; gap: 6px;
+    border: 1px solid var(--border);
+    border-radius: 100px; padding: 4px 12px;
+    font-size: 12px; color: var(--muted);
+    background: var(--bg);
+  }
+  .arch-pill .dot { width: 7px; height: 7px; border-radius: 50%; }
+
+  /* Phase section */
+  .phase-section { margin-bottom: 32px; }
+
+  .phase-header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius) var(--radius) 0 0;
+    border-bottom: none;
+    cursor: pointer;
+    user-select: none;
+    transition: background .15s;
+  }
+
+  .phase-header:hover { background: var(--bg); }
+
+  .phase-num {
+    width: 30px; height: 30px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 12px; font-weight: 600; flex-shrink: 0;
+  }
+
+  .phase-title { font-size: 15px; font-weight: 600; flex: 1; }
+  .phase-emoji { font-size: 18px; }
+  .phase-chevron {
+    font-size: 11px; color: var(--muted);
+    transition: transform .2s;
+  }
+  .phase-chevron.open { transform: rotate(90deg); }
+
+  .phase-body {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 0 0 var(--radius) var(--radius);
+    overflow: hidden;
+  }
+
+  /* Step card */
+  .step-card {
+    border-bottom: 1px solid var(--border);
+    padding: 20px 24px;
+    transition: background .15s;
+  }
+  .step-card:last-child { border-bottom: none; }
+  .step-card:hover { background: #fafbfc; }
+
+  .step-top {
+    display: flex; align-items: flex-start; gap: 14px; margin-bottom: 12px;
+  }
+
+  .step-num-badge {
+    min-width: 28px; height: 28px;
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 600; flex-shrink: 0;
+    margin-top: 1px;
+  }
+
+  .step-title-row { flex: 1; }
+  .step-title { font-size: 14px; font-weight: 600; margin-bottom: 3px; display: flex; align-items: center; gap: 8px; }
+  .step-desc { font-size: 13px; color: var(--muted); line-height: 1.6; }
+
+  /* Check button */
+  .check-btn {
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 2px solid var(--border2);
+    background: none; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    flex-shrink: 0; margin-top: 3px;
+    transition: all .2s; font-size: 11px; color: transparent;
+  }
+  .check-btn.done {
+    background: var(--green); border-color: var(--green); color: white;
+  }
+
+  /* Sub steps */
+  .sub-steps { margin-top: 14px; padding-left: 42px; }
+  .sub-step {
+    display: flex; gap: 10px; padding: 8px 0;
+    border-top: 1px solid var(--border);
+    font-size: 13px; color: var(--muted); line-height: 1.6;
+    align-items: flex-start;
+  }
+  .sub-step:first-child { border-top: none; }
+  .sub-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px; color: var(--muted);
+    min-width: 16px; padding-top: 2px; flex-shrink: 0;
+  }
+
+  /* Code / value pills */
+  code {
+    background: #f1f3f5;
+    border: 1px solid var(--border);
+    border-radius: 5px;
+    padding: 1px 7px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: #1a1d23;
+  }
+
+  .val-pill {
+    display: inline-block;
+    background: var(--green-bg);
+    border: 1px solid var(--green-border);
+    border-radius: 5px;
+    padding: 2px 9px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px; color: var(--green);
+    font-weight: 500;
+  }
+
+  /* Alert boxes */
+  .alert {
+    border-radius: var(--radius-sm);
+    padding: 10px 14px;
+    font-size: 12px;
+    line-height: 1.6;
+    margin-top: 10px;
+    display: flex; gap: 8px; align-items: flex-start;
+  }
+  .alert-icon { font-size: 14px; flex-shrink: 0; margin-top: 1px; }
+  .alert.warn  { background: var(--amber-bg);  border: 1px solid var(--amber-border);  color: #92400e; }
+  .alert.tip   { background: var(--accent-bg); border: 1px solid #bfdbfe;              color: #1e40af; }
+  .alert.error { background: var(--red-bg);    border: 1px solid var(--red-border);    color: #991b1b; }
+  .alert.ok    { background: var(--green-bg);  border: 1px solid var(--green-border);  color: #14532d; }
+  .alert.note  { background: var(--purple-bg); border: 1px solid var(--purple-border); color: #4c1d95; }
+
+  /* Code block */
+  .code-block {
+    background: #1e2330;
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: #e2e8f0;
+    line-height: 1.8;
+    margin-top: 10px;
+    overflow-x: auto;
+    white-space: pre;
+  }
+  .code-block .c-key  { color: #7dd3fc; }
+  .code-block .c-val  { color: #86efac; }
+  .code-block .c-str  { color: #fda4af; }
+  .code-block .c-cmt  { color: #64748b; }
+
+  /* Mistake callout */
+  .mistake-box {
+    background: var(--red-bg);
+    border: 1px solid var(--red-border);
+    border-left: 3px solid var(--red);
+    border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+    padding: 12px 14px;
+    font-size: 12px; color: #7f1d1d;
+    margin-top: 10px; line-height: 1.7;
+  }
+  .mistake-box strong { color: var(--red); }
+
+  /* Phase color sets */
+  .ph-orange .phase-num { background: #fff7ed; color: #c2410c; }
+  .ph-orange .phase-header { border-left: 3px solid #f97316; }
+  .ph-blue .phase-num   { background: var(--accent-bg);  color: var(--accent); }
+  .ph-blue .phase-header   { border-left: 3px solid var(--accent); }
+  .ph-purple .phase-num { background: var(--purple-bg); color: var(--purple); }
+  .ph-purple .phase-header { border-left: 3px solid var(--purple); }
+  .ph-green .phase-num  { background: var(--green-bg);  color: var(--green); }
+  .ph-green .phase-header  { border-left: 3px solid var(--green); }
+  .ph-teal .phase-num   { background: #f0fdfa; color: #0f766e; }
+  .ph-teal .phase-header   { border-left: 3px solid #14b8a6; }
+  .ph-red .phase-num    { background: var(--red-bg);    color: var(--red); }
+  .ph-red .phase-header    { border-left: 3px solid var(--red); }
+  .ph-indigo .phase-num { background: #eef2ff; color: #4338ca; }
+  .ph-indigo .phase-header { border-left: 3px solid #6366f1; }
+
+  .sn-orange { background: #fff7ed; color: #c2410c; }
+  .sn-blue   { background: var(--accent-bg); color: var(--accent); }
+  .sn-purple { background: var(--purple-bg); color: var(--purple); }
+  .sn-green  { background: var(--green-bg); color: var(--green); }
+  .sn-teal   { background: #f0fdfa; color: #0f766e; }
+  .sn-red    { background: var(--red-bg); color: var(--red); }
+  .sn-indigo { background: #eef2ff; color: #4338ca; }
+
+  /* Congrats banner */
+  .congrats {
+    background: var(--green-bg);
+    border: 1px solid var(--green-border);
+    border-radius: var(--radius);
+    padding: 24px 28px; text-align: center;
+    margin-top: 28px;
+  }
+  .congrats-emoji { font-size: 36px; margin-bottom: 8px; }
+  .congrats-title { font-size: 18px; font-weight: 600; color: var(--green); margin-bottom: 6px; }
+  .congrats-sub   { font-size: 13px; color: #166534; }
+
+  @media (max-width: 720px) {
+    .sidebar { display: none; }
+    .shell { padding: 0 12px; }
+  }
+</style>
+</head>
+<body>
+
+<div id="top-progress"><div id="top-fill"></div></div>
+
+<div class="shell">
+
+  <!-- ══════════ SIDEBAR ══════════ -->
+  <nav class="sidebar" id="sidebar">
+    <div class="sidebar-title">AWS Deployment</div>
+    <div class="prog-label" id="prog-label">0 of 35 steps done</div>
+    <div class="prog-bar-wrap"><div class="prog-bar-fill" id="prog-fill" style="width:0%"></div></div>
+
+    <button class="nav-item active" onclick="scrollTo('phase0')" id="nav-phase0">
+      <span class="nav-emoji">🗺️</span>
+      <span class="nav-dot"></span>
+      Overview
+    </button>
+    <button class="nav-item" onclick="scrollTo('phase1')" id="nav-phase1">
+      <span class="nav-emoji">🐙</span>
+      <span class="nav-dot"></span>
+      GitHub setup
+    </button>
+    <button class="nav-item" onclick="scrollTo('phase2')" id="nav-phase2">
+      <span class="nav-emoji">🪣</span>
+      <span class="nav-dot"></span>
+      S3 bucket
+    </button>
+    <button class="nav-item" onclick="scrollTo('phase3')" id="nav-phase3">
+      <span class="nav-emoji">⚡</span>
+      <span class="nav-dot"></span>
+      Lambda function
+    </button>
+    <button class="nav-item" onclick="scrollTo('phase4')" id="nav-phase4">
+      <span class="nav-emoji">🚪</span>
+      <span class="nav-dot"></span>
+      API Gateway + CORS
+    </button>
+    <button class="nav-item" onclick="scrollTo('phase5')" id="nav-phase5">
+      <span class="nav-emoji">🔑</span>
+      <span class="nav-dot"></span>
+      Lambda permissions
+    </button>
+    <button class="nav-item" onclick="scrollTo('phase6')" id="nav-phase6">
+      <span class="nav-emoji">🌍</span>
+      <span class="nav-dot"></span>
+      CloudFront CDN
+    </button>
+    <button class="nav-item" onclick="scrollTo('phase7')" id="nav-phase7">
+      <span class="nav-emoji">🔗</span>
+      <span class="nav-dot"></span>
+      Connect &amp; go live
+    </button>
+  </nav>
+
+  <!-- ══════════ MAIN ══════════ -->
+  <main class="main">
+
+    <!-- PAGE HEADER -->
+    <div class="page-header">
+      <div style="font-size:28px;margin-bottom:8px">🚀</div>
+      <div class="page-title">Deploy a Dynamic Website on AWS</div>
+      <div class="page-sub">Complete step-by-step guide — no CLI, no local tools, everything done through browser interfaces. Includes every mistake to avoid and every fix needed.</div>
+      <div class="arch-pills">
+        <div class="arch-pill"><div class="dot" style="background:#f97316"></div>GitHub (files)</div>
+        <div class="arch-pill"><div class="dot" style="background:#2563eb"></div>S3 (hosting)</div>
+        <div class="arch-pill"><div class="dot" style="background:#7c3aed"></div>Lambda (backend)</div>
+        <div class="arch-pill"><div class="dot" style="background:#0f766e"></div>API Gateway</div>
+        <div class="arch-pill"><div class="dot" style="background:#16a34a"></div>CloudFront (CDN)</div>
+      </div>
+    </div>
+
+    <!-- ══ PHASE 0: OVERVIEW ══ -->
+    <div class="phase-section" id="phase0">
+      <div class="phase-header ph-orange" onclick="togglePhase(0)">
+        <div class="phase-num">🗺️</div>
+        <div class="phase-title">How it all connects — read this first</div>
+        <div class="phase-chevron open" id="chev0">▶</div>
+      </div>
+      <div class="phase-body" id="body0">
+        <div class="step-card">
+          <div class="step-desc" style="color:var(--text)">
+            When a user visits your website, here is exactly what happens:
+          </div>
+          <div style="display:flex;flex-direction:column;gap:0;margin-top:16px">
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border-radius:var(--radius-sm) var(--radius-sm) 0 0;border:1px solid var(--border);border-bottom:none">
+              <span style="font-size:16px">🌐</span>
+              <div>
+                <div style="font-size:13px;font-weight:600">User opens your CloudFront URL</div>
+                <div style="font-size:12px;color:var(--muted)">e.g. https://d3cufczk7sachm.cloudfront.net</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-bottom:none">
+              <span style="font-size:16px">📦</span>
+              <div>
+                <div style="font-size:13px;font-weight:600">CloudFront fetches index.html from S3</div>
+                <div style="font-size:12px;color:var(--muted)">S3 stores and serves your HTML file over HTTPS</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-bottom:none">
+              <span style="font-size:16px">🖱️</span>
+              <div>
+                <div style="font-size:13px;font-weight:600">User fills in the form and clicks Calculate</div>
+                <div style="font-size:12px;color:var(--muted)">Browser sends a POST request to your API Gateway URL</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-bottom:none">
+              <span style="font-size:16px">🚪</span>
+              <div>
+                <div style="font-size:13px;font-weight:600">API Gateway receives the request</div>
+                <div style="font-size:12px;color:var(--muted)">Routes POST /calculate to your Lambda function</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-bottom:none">
+              <span style="font-size:16px">⚡</span>
+              <div>
+                <div style="font-size:13px;font-weight:600">Lambda runs your Python code</div>
+                <div style="font-size:12px;color:var(--muted)">Calculates BMI, calories, macros etc. — pure math, no external APIs</div>
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--bg);border:1px solid var(--border);border-radius:0 0 var(--radius-sm) var(--radius-sm)">
+              <span style="font-size:16px">📊</span>
+              <div>
+                <div style="font-size:13px;font-weight:600">Results returned to the browser</div>
+                <div style="font-size:12px;color:var(--muted)">JSON travels back through API Gateway → browser displays the dashboard</div>
+              </div>
+            </div>
+          </div>
+          <div class="alert tip" style="margin-top:14px">
+            <span class="alert-icon">💡</span>
+            <span>You need two files: <code>index.html</code> (frontend, goes to S3) and <code>lambda_function.py</code> (backend, goes to Lambda). Keep both open as you follow this guide.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ PHASE 1: GITHUB ══ -->
+    <div class="phase-section" id="phase1">
+      <div class="phase-header ph-orange" onclick="togglePhase(1)">
+        <div class="phase-num">🐙</div>
+        <div class="phase-title">Phase 1 — Upload files to GitHub</div>
+        <div class="phase-chevron" id="chev1">▶</div>
+      </div>
+      <div class="phase-body" id="body1" style="display:none">
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-orange">1.1</div>
+            <div class="step-title-row">
+              <div class="step-title">🐙 Create a GitHub account (if you don't have one)</div>
+              <div class="step-desc">Go to <code>github.com</code> → click Sign up → enter email, password, username → verify your email.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-orange">1.2</div>
+            <div class="step-title-row">
+              <div class="step-title">📁 Create a new repository</div>
+              <div class="step-desc">Click the <code>+</code> icon top-right → New repository → fill in the details below.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">→</div><div>Repository name: <span class="val-pill">health-calculator</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Visibility: <span class="val-pill">Public</span> (so AWS can access it)</div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Check "Add a README file"</div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Click the green <strong>Create repository</strong> button</div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-orange">1.3</div>
+            <div class="step-title-row">
+              <div class="step-title">⬆️ Upload index.html</div>
+              <div class="step-desc">Inside your new repo, upload your frontend file.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Click <strong>Add file</strong> → <strong>Upload files</strong></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Drag and drop your <code>index.html</code> file onto the upload box</div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Scroll down → type commit message: <span class="val-pill">Add frontend</span></div></div>
+            <div class="sub-step"><div class="sub-num">4.</div><div>Click <strong>Commit changes</strong></div></div>
+          </div>
+          <div class="alert tip">
+            <span class="alert-icon">💡</span>
+            <span>Do NOT upload <code>lambda_function.py</code> to GitHub. That goes directly to AWS Lambda later.</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PHASE 2: S3 ══ -->
+    <div class="phase-section" id="phase2">
+      <div class="phase-header ph-blue" onclick="togglePhase(2)">
+        <div class="phase-num">🪣</div>
+        <div class="phase-title">Phase 2 — Create S3 bucket and host HTML</div>
+        <div class="phase-chevron" id="chev2">▶</div>
+      </div>
+      <div class="phase-body" id="body2" style="display:none">
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-blue">2.1</div>
+            <div class="step-title-row">
+              <div class="step-title">🪣 Create the S3 bucket</div>
+              <div class="step-desc">AWS Console → search <code>S3</code> → click it → click <strong>Create bucket</strong>.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">→</div><div>Bucket name: something unique like <span class="val-pill">health-calc-yourname-2024</span> (no spaces, no caps)</div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Region: leave default (<code>us-east-1</code>) or pick closest to you</div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Object Ownership: leave as default</div></div>
+          </div>
+          <div class="mistake-box">
+            <strong>⚠️ MISTAKE ALERT:</strong> The next setting is the most common mistake. You MUST uncheck "Block all public access" — otherwise your website will show AccessDenied to everyone.
+          </div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">→</div><div>Find <strong>"Block all public access"</strong> → <strong>uncheck</strong> the main checkbox</div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>A confirmation box appears saying "turning off block all public access..." → tick it</div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Scroll down → click <strong>Create bucket</strong></div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-blue">2.2</div>
+            <div class="step-title-row">
+              <div class="step-title">📄 Upload index.html to S3</div>
+              <div class="step-desc">Click your bucket name → click <strong>Upload</strong> button.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Click <strong>Add files</strong> → select your <code>index.html</code></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Scroll down → click orange <strong>Upload</strong> button</div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Wait for green success banner → click <strong>Close</strong></div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-blue">2.3</div>
+            <div class="step-title-row">
+              <div class="step-title">⚙️ Enable Static Website Hosting</div>
+              <div class="step-desc">Inside your bucket → click <strong>Properties</strong> tab → scroll to bottom.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Find <strong>Static website hosting</strong> section → click <strong>Edit</strong></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Select <span class="val-pill">Enable</span></div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Index document: <span class="val-pill">index.html</span></div></div>
+            <div class="sub-step"><div class="sub-num">4.</div><div>Click <strong>Save changes</strong></div></div>
+            <div class="sub-step"><div class="sub-num">5.</div><div>Scroll back down — copy the <strong>Bucket website endpoint</strong> URL (save it for later)</div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-blue">2.4</div>
+            <div class="step-title-row">
+              <div class="step-title">🔓 Add Bucket Policy (make files public)</div>
+              <div class="step-desc">Click <strong>Permissions</strong> tab → scroll to <strong>Bucket policy</strong> → click <strong>Edit</strong>.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">→</div><div>Delete everything in the editor, then paste this JSON exactly — replace <code>YOUR-BUCKET-NAME</code> with your actual bucket name:</div></div>
+          </div>
+          <div class="code-block">{
+  <span class="c-key">"Version"</span>: <span class="c-str">"2012-10-17"</span>,
+  <span class="c-key">"Statement"</span>: [
+    {
+      <span class="c-key">"Effect"</span>: <span class="c-str">"Allow"</span>,
+      <span class="c-key">"Principal"</span>: <span class="c-str">"*"</span>,
+      <span class="c-key">"Action"</span>: <span class="c-str">"s3:GetObject"</span>,
+      <span class="c-key">"Resource"</span>: <span class="c-str">"arn:aws:s3:::YOUR-BUCKET-NAME/*"</span>
+    }
+  ]
+}</div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">→</div><div>Click <strong>Save changes</strong></div></div>
+          </div>
+          <div class="alert ok" style="margin-top:10px">
+            <span class="alert-icon">✅</span>
+            <span>Your HTML file is now publicly accessible. Test it by opening the bucket website endpoint URL in your browser — you should see your website.</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PHASE 3: LAMBDA ══ -->
+    <div class="phase-section" id="phase3">
+      <div class="phase-header ph-purple" onclick="togglePhase(3)">
+        <div class="phase-num">⚡</div>
+        <div class="phase-title">Phase 3 — Create Lambda backend function</div>
+        <div class="phase-chevron" id="chev3">▶</div>
+      </div>
+      <div class="phase-body" id="body3" style="display:none">
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-purple">3.1</div>
+            <div class="step-title-row">
+              <div class="step-title">⚡ Create the Lambda function</div>
+              <div class="step-desc">AWS Console → search <code>Lambda</code> → click it → click <strong>Create function</strong>.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">→</div><div>Select <span class="val-pill">Author from scratch</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Function name: <span class="val-pill">health-calculator</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Runtime: <span class="val-pill">Python 3.12</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Architecture: leave as <code>x86_64</code></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Click <strong>Create function</strong> — wait 10 seconds</div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-purple">3.2</div>
+            <div class="step-title-row">
+              <div class="step-title">📝 Replace the default code</div>
+              <div class="step-desc">You land on the function page. The Code tab shows a file called <code>lambda_function.py</code> with a hello-world placeholder.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Click anywhere inside the code editor area to focus it</div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Press <code>Ctrl+A</code> (Windows) or <code>Cmd+A</code> (Mac) to select ALL the default code</div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Copy your entire <code>lambda_function.py</code> content and paste it — it replaces the selected code</div></div>
+            <div class="sub-step"><div class="sub-num">4.</div><div>Verify the editor now shows your full Python code starting with <code>import json</code></div></div>
+          </div>
+          <div class="mistake-box">
+            <strong>⚠️ MISTAKE ALERT:</strong> Pasting the code is NOT enough. You must click the orange <strong>Deploy</strong> button. Without clicking Deploy, AWS still runs the old hello-world code!
+          </div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">5.</div><div>Click the orange <strong>Deploy</strong> button (top of code editor)</div></div>
+            <div class="sub-step"><div class="sub-num">6.</div><div>Wait for green banner: "Successfully updated the function health-calculator"</div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-purple">3.3</div>
+            <div class="step-title-row">
+              <div class="step-title">🧪 Test the Lambda function</div>
+              <div class="step-desc">Before connecting anything else, verify the Python code works.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Click the <strong>Test</strong> tab (next to Code tab)</div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Select <strong>Create new event</strong> → Event name: <span class="val-pill">test1</span></div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Delete everything in the JSON box and paste this:</div></div>
+          </div>
+          <div class="code-block">{
+  <span class="c-key">"requestContext"</span>: {<span class="c-key">"http"</span>: {<span class="c-key">"method"</span>: <span class="c-str">"POST"</span>}},
+  <span class="c-key">"body"</span>: <span class="c-str">"{\"weight_kg\":70,\"height_cm\":175,\"age\":25,\"gender\":\"male\",\"activity\":\"moderate\"}"</span>
+}</div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">4.</div><div>Click <strong>Save</strong> then click <strong>Test</strong></div></div>
+            <div class="sub-step"><div class="sub-num">5.</div><div>You should see a green <strong>Execution result: succeeded</strong> with BMI data in the output</div></div>
+          </div>
+          <div class="alert error">
+            <span class="alert-icon">❌</span>
+            <span>If you see a red error — go back to step 3.2 and make sure you clicked Deploy after pasting the code. Also check the Python syntax is intact (no missing parentheses).</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PHASE 4: API GATEWAY + CORS ══ -->
+    <div class="phase-section" id="phase4">
+      <div class="phase-header ph-teal" onclick="togglePhase(4)">
+        <div class="phase-num">🚪</div>
+        <div class="phase-title">Phase 4 — API Gateway + CORS (critical!)</div>
+        <div class="phase-chevron" id="chev4">▶</div>
+      </div>
+      <div class="phase-body" id="body4" style="display:none">
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-teal">4.1</div>
+            <div class="step-title-row">
+              <div class="step-title">🚪 Create HTTP API in API Gateway</div>
+              <div class="step-desc">AWS Console → search <code>API Gateway</code> → click it → click <strong>Create API</strong>.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Choose <span class="val-pill">HTTP API</span> → click <strong>Build</strong></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Click <strong>Add integration</strong> → choose <span class="val-pill">Lambda</span></div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Lambda function: select <span class="val-pill">health-calculator</span> from dropdown</div></div>
+            <div class="sub-step"><div class="sub-num">4.</div><div>API name: <span class="val-pill">h-c-api</span></div></div>
+            <div class="sub-step"><div class="sub-num">5.</div><div>Click <strong>Next</strong></div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-teal">4.2</div>
+            <div class="step-title-row">
+              <div class="step-title">🛣️ Configure the route</div>
+              <div class="step-desc">On the Routes page — this is where you define what URL path your frontend will call.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">→</div><div>Method: <span class="val-pill">POST</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Resource path: <span class="val-pill">/calculate</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Click <strong>Next</strong> → <strong>Next</strong> → <strong>Create</strong></div></div>
+          </div>
+          <div class="alert tip">
+            <span class="alert-icon">💡</span>
+            <span>After creating, go to <strong>Deploy → Stages → $default</strong>. You will see the <strong>Invoke URL</strong>. Copy it — you will need it. It looks like <code>https://b76pxinijh.execute-api.ap-south-1.amazonaws.com</code></span>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-teal">4.3</div>
+            <div class="step-title-row">
+              <div class="step-title">🔒 Configure CORS — DO NOT SKIP THIS</div>
+              <div class="step-desc">Without CORS, your browser will block every request from CloudFront to API Gateway. This is the #1 reason backends don't work.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="mistake-box">
+            <strong>⚠️ WHY THIS FAILS:</strong> Browsers enforce a security rule called Same-Origin Policy. Your frontend is at cloudfront.net but your API is at amazonaws.com — different origins. CORS tells the browser "this is allowed". Without it, the browser silently blocks the request before it even reaches Lambda.
+          </div>
+          <div class="sub-steps" style="margin-top:12px">
+            <div class="sub-step"><div class="sub-num">1.</div><div>In the left sidebar, click <strong>CORS</strong></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Click <strong>Configure</strong></div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Access-Control-Allow-Origin: <span class="val-pill">*</span></div></div>
+            <div class="sub-step"><div class="sub-num">4.</div><div>Access-Control-Allow-Headers: <span class="val-pill">content-type</span></div></div>
+            <div class="sub-step"><div class="sub-num">5.</div><div>Access-Control-Allow-Methods: <span class="val-pill">POST</span> and <span class="val-pill">OPTIONS</span> — add both</div></div>
+            <div class="sub-step"><div class="sub-num">6.</div><div>Access-Control-Max-Age: <span class="val-pill">300</span></div></div>
+            <div class="sub-step"><div class="sub-num">7.</div><div>Click <strong>Save</strong> — wait 30 seconds for auto-deploy</div></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PHASE 5: LAMBDA PERMISSIONS ══ -->
+    <div class="phase-section" id="phase5">
+      <div class="phase-header ph-red" onclick="togglePhase(5)">
+        <div class="phase-num">🔑</div>
+        <div class="phase-title">Phase 5 — Give API Gateway permission to call Lambda</div>
+        <div class="phase-chevron" id="chev5">▶</div>
+      </div>
+      <div class="phase-body" id="body5" style="display:none">
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-red">5.1</div>
+            <div class="step-title-row">
+              <div class="step-title">🔑 Add Lambda resource-based policy</div>
+              <div class="step-desc">API Gateway needs explicit permission to invoke your Lambda. Without this you get a 403 Forbidden or 500 error.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="mistake-box">
+            <strong>⚠️ WHY THIS FAILS:</strong> AWS services cannot call each other by default. Even though you connected them in API Gateway, Lambda still needs to say "I allow API Gateway to run me". This is the resource-based policy.
+          </div>
+          <div class="sub-steps" style="margin-top:12px">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Go to <strong>Lambda</strong> → open <strong>health-calculator</strong></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Click <strong>Configuration</strong> tab</div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Click <strong>Permissions</strong> in the left sub-menu</div></div>
+            <div class="sub-step"><div class="sub-num">4.</div><div>Scroll down to <strong>Resource-based policy statements</strong></div></div>
+            <div class="sub-step"><div class="sub-num">5.</div><div>Click <strong>Add permissions</strong></div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-red">5.2</div>
+            <div class="step-title-row">
+              <div class="step-title">📋 Fill in the permission form</div>
+              <div class="step-desc">Use these exact values in the Add permissions dialog.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">→</div><div>Select: <span class="val-pill">AWS service</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Service: <span class="val-pill">apigateway.amazonaws.com</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Statement ID: <span class="val-pill">allow-apigateway</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Action: <span class="val-pill">lambda:InvokeFunction</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Click <strong>Save</strong></div></div>
+          </div>
+          <div class="alert ok">
+            <span class="alert-icon">✅</span>
+            <span>You should now see a policy statement appear in the Resource-based policy section. API Gateway can now trigger your Lambda function.</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PHASE 6: CLOUDFRONT ══ -->
+    <div class="phase-section" id="phase6">
+      <div class="phase-header ph-green" onclick="togglePhase(6)">
+        <div class="phase-num">🌍</div>
+        <div class="phase-title">Phase 6 — CloudFront CDN (HTTPS + speed)</div>
+        <div class="phase-chevron" id="chev6">▶</div>
+      </div>
+      <div class="phase-body" id="body6" style="display:none">
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-green">6.1</div>
+            <div class="step-title-row">
+              <div class="step-title">🌍 Create CloudFront distribution</div>
+              <div class="step-desc">AWS Console → search <code>CloudFront</code> → click it → click <strong>Create distribution</strong>.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Origin domain: click the dropdown → select your S3 bucket (ends in <code>.s3.amazonaws.com</code>)</div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Viewer protocol policy: <span class="val-pill">Redirect HTTP to HTTPS</span></div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Allowed HTTP methods: <span class="val-pill">GET, HEAD</span> (default)</div></div>
+          </div>
+          <div class="mistake-box">
+            <strong>⚠️ MISTAKE ALERT:</strong> You MUST set the Default Root Object or your site will show an AccessDenied XML error instead of your website. This field is often left blank by mistake.
+          </div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">4.</div><div>Scroll down to <strong>Default root object</strong> → type: <span class="val-pill">index.html</span></div></div>
+            <div class="sub-step"><div class="sub-num">5.</div><div>Click <strong>Create distribution</strong></div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-green">6.2</div>
+            <div class="step-title-row">
+              <div class="step-title">⏳ Wait for deployment to complete</div>
+              <div class="step-desc">CloudFront deploys to 400+ global servers. This takes 5–15 minutes.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">→</div><div>Stay on CloudFront → Distributions page</div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Watch the <strong>Status</strong> column — wait until it changes from the spinning icon to <span class="val-pill">Enabled</span></div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>The <strong>Last modified</strong> column changes from "Deploying" to a date/time when it's ready</div></div>
+          </div>
+          <div class="alert warn">
+            <span class="alert-icon">⏳</span>
+            <span>Do NOT try to open your URL while it still says "Deploying" — it will show errors. Wait for "Enabled" first.</span>
+          </div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">→</div><div>Copy your <strong>Distribution domain name</strong> — it looks like <code>d3cufczk7sachm.cloudfront.net</code></div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-green">6.3</div>
+            <div class="step-title-row">
+              <div class="step-title">✅ Verify Default Root Object is set</div>
+              <div class="step-desc">If you forgot it during creation, fix it now — this was a real mistake from our deployment.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Click your distribution → <strong>General</strong> tab → <strong>Settings</strong> section</div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Check <strong>Default root object</strong> — it must say <span class="val-pill">index.html</span> not a dash (–)</div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>If it's empty: click <strong>Edit</strong> → type <code>index.html</code> → click <strong>Save changes</strong></div></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ══ PHASE 7: CONNECT & GO LIVE ══ -->
+    <div class="phase-section" id="phase7">
+      <div class="phase-header ph-indigo" onclick="togglePhase(7)">
+        <div class="phase-num">🔗</div>
+        <div class="phase-title">Phase 7 — Connect frontend to backend &amp; go live</div>
+        <div class="phase-chevron" id="chev7">▶</div>
+      </div>
+      <div class="phase-body" id="body7" style="display:none">
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-indigo">7.1</div>
+            <div class="step-title-row">
+              <div class="step-title">✏️ Update API_URL in index.html</div>
+              <div class="step-desc">Open your <code>index.html</code> file locally. Find this line near the top of the script section.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="mistake-box">
+            <strong>⚠️ MISTAKE ALERT:</strong> Two common URL mistakes — wrong region and missing /calculate at the end. Your region is shown in your API Gateway URL. If you are in Mumbai it is ap-south-1, NOT us-east-1.
+          </div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">→</div><div>Find this line in your HTML:</div></div>
+          </div>
+          <div class="code-block"><span class="c-cmt">// WRONG — placeholder not replaced:</span>
+const API_URL = <span class="c-str">"https://YOUR-API-GATEWAY-URL/calculate"</span>;
+
+<span class="c-cmt">// WRONG — missing /calculate at the end:</span>
+const API_URL = <span class="c-str">"https://b76pxinijh.execute-api.ap-south-1.amazonaws.com"</span>;
+
+<span class="c-cmt">// WRONG — wrong region (us-east-1 instead of ap-south-1):</span>
+const API_URL = <span class="c-str">"https://b76pxinijh.execute-api.us-east-1.amazonaws.com/calculate"</span>;
+
+<span class="c-cmt">// ✅ CORRECT — your actual URL with region + /calculate:</span>
+const API_URL = <span class="c-str">"https://b76pxinijh.execute-api.ap-south-1.amazonaws.com/calculate"</span>;</div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">→</div><div>Replace the URL with your actual API Gateway Invoke URL + <code>/calculate</code> at the end</div></div>
+            <div class="sub-step"><div class="sub-num">→</div><div>Save the file</div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-indigo">7.2</div>
+            <div class="step-title-row">
+              <div class="step-title">☁️ Re-upload updated index.html to S3</div>
+              <div class="step-desc">You must replace the old file in S3 with the new one containing the correct API URL.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Go to S3 → your bucket → click <strong>Upload</strong></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Add your updated <code>index.html</code> → click <strong>Upload</strong></div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>S3 will automatically overwrite the old file (same filename)</div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-indigo">7.3</div>
+            <div class="step-title-row">
+              <div class="step-title">🗑️ Invalidate CloudFront cache — CRITICAL</div>
+              <div class="step-desc">CloudFront caches your files globally. Even after uploading a new file to S3, CloudFront keeps serving the old cached version until you clear it.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="mistake-box">
+            <strong>⚠️ MISTAKE ALERT:</strong> This is why changes "don't work" even after re-uploading to S3. The cache must be cleared every time you update your HTML file.
+          </div>
+          <div class="sub-steps" style="margin-top:10px">
+            <div class="sub-step"><div class="sub-num">1.</div><div>CloudFront → click your distribution → click <strong>Invalidations</strong> tab</div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Click <strong>Create invalidation</strong></div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Object paths: type <span class="val-pill">/*</span> (this clears ALL cached files)</div></div>
+            <div class="sub-step"><div class="sub-num">4.</div><div>Click <strong>Create invalidation</strong> — wait ~1 minute</div></div>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-indigo">7.4</div>
+            <div class="step-title-row">
+              <div class="step-title">🧪 Test your live website</div>
+              <div class="step-desc">Open your CloudFront URL and verify everything works end to end.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Open your CloudFront URL: <code>https://XXXX.cloudfront.net</code></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Fill in the form with test data (age 25, weight 70kg, height 175cm, male, moderate)</div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Click <strong>Calculate</strong> — you should see BMI, calories, macros appear</div></div>
+          </div>
+          <div class="alert error">
+            <span class="alert-icon">🔍</span>
+            <span>If it doesn't work: press <strong>F12</strong> → Console tab → look for red error text. Share that error message to get the exact fix. Common errors: <code>CORS</code> = CORS not configured in API Gateway. <code>Not Found</code> = /calculate route missing. <code>500</code> = Lambda code crashed.</span>
+          </div>
+          <div class="alert ok" style="margin-top:8px">
+            <span class="alert-icon">🎉</span>
+            <span>If results appear — your dynamic website with a real AWS backend is fully live! The URL works for anyone in the world.</span>
+          </div>
+        </div>
+
+        <div class="step-card">
+          <div class="step-top">
+            <div class="step-num-badge sn-indigo">7.5</div>
+            <div class="step-title-row">
+              <div class="step-title">📚 Update GitHub with final files</div>
+              <div class="step-desc">Push your final working code to GitHub for learning and reference.</div>
+            </div>
+            <button class="check-btn" onclick="markDone(this)" title="Mark done">✓</button>
+          </div>
+          <div class="sub-steps">
+            <div class="sub-step"><div class="sub-num">1.</div><div>Go to your GitHub repo → click <strong>Add file</strong> → <strong>Upload files</strong></div></div>
+            <div class="sub-step"><div class="sub-num">2.</div><div>Upload your final <code>index.html</code> (with correct API URL)</div></div>
+            <div class="sub-step"><div class="sub-num">3.</div><div>Also upload <code>lambda_function.py</code> for reference</div></div>
+            <div class="sub-step"><div class="sub-num">4.</div><div>Add a commit message: <span class="val-pill">Final working version with API URL</span></div></div>
+            <div class="sub-step"><div class="sub-num">5.</div><div>Click <strong>Commit changes</strong></div></div>
+          </div>
+          <div class="alert note">
+            <span class="alert-icon">📝</span>
+            <span>Consider editing the README.md to document your project: what it does, what AWS services you used, and your CloudFront URL. This is great for your learning portfolio!</span>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- CONGRATS -->
+    <div class="congrats" id="congrats" style="display:none">
+      <div class="congrats-emoji">🎉</div>
+      <div class="congrats-title">All steps complete — your website is live!</div>
+      <div class="congrats-sub">You have successfully deployed a full-stack dynamic website on AWS using S3, Lambda, API Gateway, and CloudFront. Well done!</div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+const TOTAL = 35;
+let doneCount = 0;
+
+function togglePhase(n) {
+  const body = document.getElementById('body'+n);
+  const chev = document.getElementById('chev'+n);
+  const isOpen = body.style.display !== 'none';
+  body.style.display = isOpen ? 'none' : 'block';
+  chev.classList.toggle('open', !isOpen);
+}
+
+function scrollTo(id) {
+  const el = document.getElementById(id);
+  if (el) el.scrollIntoView({behavior:'smooth', block:'start'});
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  const nav = document.getElementById('nav-'+id);
+  if (nav) nav.classList.add('active');
+}
+
+function markDone(btn) {
+  const wasDone = btn.classList.contains('done');
+  btn.classList.toggle('done');
+  doneCount += wasDone ? -1 : 1;
+  updateProgress();
+}
+
+function updateProgress() {
+  const pct = Math.round((doneCount / TOTAL) * 100);
+  document.getElementById('prog-fill').style.width = pct + '%';
+  document.getElementById('top-fill').style.width = pct + '%';
+  document.getElementById('prog-label').textContent = doneCount + ' of ' + TOTAL + ' steps done';
+  document.getElementById('congrats').style.display = doneCount >= TOTAL ? 'block' : 'none';
+
+  const phaseRanges = [
+    [0,0],[1,3],[4,7],[8,10],[11,13],[14,15],[16,18],[19,22]
+  ];
+  phaseRanges.forEach(([,], i) => {
+    const nav = document.getElementById('nav-phase'+i);
+    if (!nav) return;
+    const body = document.getElementById('body'+i);
+    if (!body) return;
+    const btns = body.querySelectorAll('.check-btn.done');
+    const total = body.querySelectorAll('.check-btn').length;
+    if (btns.length > 0 && btns.length === total) {
+      nav.classList.add('done');
+      nav.querySelector('.nav-dot').style.background = 'var(--green)';
+    }
+  });
+}
+
+window.addEventListener('scroll', () => {
+  const phases = ['phase0','phase1','phase2','phase3','phase4','phase5','phase6','phase7'];
+  let current = 'phase0';
+  phases.forEach(id => {
+    const el = document.getElementById(id);
+    if (el && el.getBoundingClientRect().top < 120) current = id;
+  });
+  document.querySelectorAll('.nav-item').forEach(b => b.classList.remove('active'));
+  const nav = document.getElementById('nav-'+current);
+  if (nav) nav.classList.add('active');
+});
+</script>
+</body>
+</html>
